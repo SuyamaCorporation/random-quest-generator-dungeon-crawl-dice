@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ランダムクエスト ダンジョン探索 ダイス生成器</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+@keyframes roll {
+  0%{transform:rotate(0deg) scale(1)}
+  25%{transform:rotate(90deg) scale(1.2)}
+  50%{transform:rotate(180deg) scale(0.9)}
+  75%{transform:rotate(270deg) scale(1.1)}
+  100%{transform:rotate(360deg) scale(1)}
+}
+.rolling { animation: roll 0.4s ease-in-out; }
+</style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen p-4">
+<div class="max-w-lg mx-auto">
+  <h1 class="text-2xl font-bold text-amber-400 mb-2 text-center">⚔️ ランダムクエスト生成器</h1>
+  <p class="text-center text-gray-400 text-sm mb-5">d6 × d8 × d12 でクエストを生成！</p>
+
+  <div class="bg-gray-800 rounded-xl p-5 mb-4">
+    <div class="flex gap-4 justify-center mb-5">
+      <div class="text-center">
+        <div id="die6" class="text-4xl cursor-default select-none">🎲</div>
+        <div class="text-xs text-gray-400 mt-1">d6</div>
+        <div id="die6val" class="text-lg font-black text-amber-300">-</div>
+      </div>
+      <div class="text-center">
+        <div id="die8" class="text-4xl cursor-default select-none">🎲</div>
+        <div class="text-xs text-gray-400 mt-1">d8</div>
+        <div id="die8val" class="text-lg font-black text-green-300">-</div>
+      </div>
+      <div class="text-center">
+        <div id="die12" class="text-4xl cursor-default select-none">🎲</div>
+        <div class="text-xs text-gray-400 mt-1">d12</div>
+        <div id="die12val" class="text-lg font-black text-purple-300">-</div>
+      </div>
+    </div>
+
+    <button id="genBtn" onclick="generateQuest()"
+      class="w-full bg-amber-500 hover:bg-amber-400 text-black font-black py-3 rounded-xl text-lg transition"
+      aria-label="クエストを生成">
+      🎲 クエストを生成！
+    </button>
+  </div>
+
+  <div id="questCard" class="hidden bg-gray-800 rounded-xl p-5 mb-4 border border-amber-700">
+    <div class="flex items-center gap-2 mb-3">
+      <span class="bg-red-700 text-xs px-2 py-0.5 rounded font-bold" id="difficultyBadge"></span>
+      <span class="text-xs text-gray-400" id="questNum"></span>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 mb-4">
+      <div class="bg-gray-900 rounded-lg p-3">
+        <div class="text-xs text-gray-500 mb-1">📍 場所</div>
+        <div id="questLocation" class="font-bold text-amber-300"></div>
+      </div>
+      <div class="bg-gray-900 rounded-lg p-3">
+        <div class="text-xs text-gray-500 mb-1">👹 敵</div>
+        <div id="questEnemy" class="font-bold text-red-300"></div>
+      </div>
+      <div class="bg-gray-900 rounded-lg p-3">
+        <div class="text-xs text-gray-500 mb-1">💰 報酬</div>
+        <div id="questTreasure" class="font-bold text-yellow-300"></div>
+      </div>
+      <div class="bg-gray-900 rounded-lg p-3">
+        <div class="text-xs text-gray-500 mb-1">⚡ 難易度</div>
+        <div id="questDifficulty" class="font-bold text-green-300"></div>
+      </div>
+    </div>
+
+    <div class="bg-gray-950 rounded-lg p-4 border border-amber-900">
+      <div class="text-xs text-amber-500 mb-2">📜 クエストナラティブ</div>
+      <div id="questNarrative" class="text-sm text-gray-200 leading-relaxed"></div>
+    </div>
+  </div>
+
+  <div id="historySection" class="hidden bg-gray-800 rounded-xl p-5">
+    <div class="flex justify-between items-center mb-3">
+      <h2 class="text-sm font-bold text-gray-400">📚 保存済みクエスト（最大10件）</h2>
+      <button onclick="clearQuestHistory()" class="text-xs text-red-400 hover:text-red-300" aria-label="履歴を消去">消去</button>
+    </div>
+    <div id="questHistoryList" class="space-y-2"></div>
+  </div>
+</div>
+
+<script>
+const LOCATIONS = ['暗黒ダンジョン','深い森','砂漠の遺跡','荒廃した海岸','古城','霧の遺跡'];
+const ENEMIES =   ['ゴブリン軍団','スライムの群れ','竜の子','彷徨う幽霊','盗賊団','邪悪なウィッチ'];
+const TREASURES = ['古い金貨の山','伝説の魔法の剣','秘密の古地図','呪いのアイテム','強力なポーション','謎の黒い石'];
+const ENEMY_EMOJIS = ['👺','🟢','🐉','👻','🗡️','🧙'];
+const LOC_EMOJIS = ['🏰','🌲','🏜️','🌊','🗼','🌫️'];
+const TREAS_EMOJIS = ['💰','⚔️','🗺️','☠️','⚗️','🪨'];
+
+const NARRATIVES = [
+  (loc,enemy,treas,diff) => `${loc}の奥深くに潜む${enemy}が村を脅かしている。勇者よ、${diff}の危険を乗り越え、彼らを討ち果たせ。その先に${treas}が待っているという噂がある。`,
+  (loc,enemy,treas,diff) => `長老の依頼：${loc}から${treas}を取り戻せ。しかし${enemy}が守護しており、難易度は${diff}。装備を整えてから向かうことを推奨する。`,
+  (loc,enemy,treas,diff) => `緊急クエスト！${loc}で謎の事件が発生。現地では${enemy}の目撃情報あり。${treas}の在り処を探りながら、真相を解明せよ。想定難易度：${diff}。`,
+  (loc,enemy,treas,diff) => `${loc}に封印されていた${enemy}が目覚めた。${diff}の戦いの末に手に入るのは${treas}。伝説の冒険者のみが挑戦可能。`,
+  (loc,enemy,treas,diff) => `商人ギルドからの依頼。${loc}に隠された${treas}を回収してほしい。ただし${enemy}が先に動いているとの情報が。難易度${diff}覚悟で挑め。`,
+];
+
+const DIFF_LABELS = ['','簡単','簡単','普通','普通','普通','普通','難しい','難しい','難しい','非常に難しい','伝説級','伝説級'];
+const DIFF_COLORS = ['','text-green-400','text-green-400','text-blue-400','text-blue-400','text-blue-400','text-blue-400','text-yellow-400','text-yellow-400','text-yellow-400','text-red-400','text-purple-400','text-purple-400'];
+
+function animateDie(id) {
+  const el = document.getElementById(id);
+  el.classList.remove('rolling');
+  void el.offsetWidth;
+  el.classList.add('rolling');
+  setTimeout(() => el.classList.remove('rolling'), 500);
+}
+
+function generateQuest() {
+  animateDie('die6'); animateDie('die8'); animateDie('die12');
+
+  setTimeout(() => {
+    const d6a = Math.floor(Math.random()*6)+1;
+    const d6b = Math.floor(Math.random()*6)+1;
+    const d6c = Math.floor(Math.random()*6)+1;
+    const d8  = Math.floor(Math.random()*8)+1;
+    const d12 = Math.floor(Math.random()*12)+1;
+
+    document.getElementById('die6val').textContent = d6a;
+    document.getElementById('die8val').textContent = d8;
+    document.getElementById('die12val').textContent = d12;
+
+    const loc     = LOCATIONS[d6a-1];
+    const enemy   = ENEMIES[d6b-1];
+    const treas   = TREASURES[d6c-1];
+    const diff    = d12;
+    const diffLabel = DIFF_LABELS[diff] || '不明';
+
+    const locEmoji   = LOC_EMOJIS[d6a-1];
+    const enemyEmoji = ENEMY_EMOJIS[d6b-1];
+    const treasEmoji = TREAS_EMOJIS[d6c-1];
+
+    const badge = document.getElementById('difficultyBadge');
+    badge.textContent = '難易度 ' + diff + ' - ' + diffLabel;
+    badge.className = 'text-xs px-2 py-0.5 rounded font-bold ' + (diff >= 10 ? 'bg-purple-800' : diff >= 7 ? 'bg-red-800' : diff >= 4 ? 'bg-yellow-800' : 'bg-green-800');
+
+    document.getElementById('questLocation').textContent = locEmoji + ' ' + loc;
+    document.getElementById('questEnemy').textContent = enemyEmoji + ' ' + enemy;
+    document.getElementById('questTreasure').textContent = treasEmoji + ' ' + treas;
+    const diffEl = document.getElementById('questDifficulty');
+    diffEl.textContent = diff + '/12 - ' + diffLabel;
+    diffEl.className = 'font-bold ' + DIFF_COLORS[diff];
+
+    const narrative = NARRATIVES[Math.floor(Math.random()*NARRATIVES.length)](loc, enemy, treas, diffLabel);
+    document.getElementById('questNarrative').textContent = narrative;
+    document.getElementById('questNum').textContent = '🎲 d6=' + d6a + '/' + d6b + '/' + d6c + ' d8=' + d8 + ' d12=' + d12;
+
+    document.getElementById('questCard').classList.remove('hidden');
+
+    saveQuest({ loc, locEmoji, enemy, enemyEmoji, treas, treasEmoji, diff, diffLabel, narrative });
+    renderHistory();
+  }, 450);
+}
+
+function saveQuest(q) {
+  let history = [];
+  try { history = JSON.parse(localStorage.getItem('questHistory') || '[]'); } catch(e) {}
+  history.unshift(q);
+  history = history.slice(0, 10);
+  try { localStorage.setItem('questHistory', JSON.stringify(history)); } catch(e) {}
+}
+
+function renderHistory() {
+  let history = [];
+  try { history = JSON.parse(localStorage.getItem('questHistory') || '[]'); } catch(e) {}
+  if (history.length === 0) return;
+
+  document.getElementById('historySection').classList.remove('hidden');
+  const listEl = document.getElementById('questHistoryList');
+  listEl.innerHTML = '';
+  history.forEach((q, i) => {
+    const div = document.createElement('div');
+    div.className = 'bg-gray-900 rounded-lg p-3 text-xs';
+    const line = document.createElement('div');
+    line.className = 'flex flex-wrap gap-2 items-center mb-1';
+
+    const badge = document.createElement('span');
+    badge.className = 'bg-gray-700 px-1.5 rounded text-gray-400';
+    badge.textContent = '#' + (i+1);
+
+    const locSpan = document.createElement('span');
+    locSpan.className = 'text-amber-300';
+    locSpan.textContent = q.locEmoji + ' ' + q.loc;
+
+    const enemySpan = document.createElement('span');
+    enemySpan.className = 'text-red-300';
+    enemySpan.textContent = q.enemyEmoji + ' ' + q.enemy;
+
+    const diffSpan = document.createElement('span');
+    diffSpan.className = 'text-purple-300';
+    diffSpan.textContent = 'Lv.' + q.diff;
+
+    line.appendChild(badge);
+    line.appendChild(locSpan);
+    line.appendChild(enemySpan);
+    line.appendChild(diffSpan);
+
+    const narr = document.createElement('div');
+    narr.className = 'text-gray-500';
+    narr.textContent = q.narrative.substring(0, 50) + '...';
+
+    div.appendChild(line);
+    div.appendChild(narr);
+    listEl.appendChild(div);
+  });
+}
+
+function clearQuestHistory() {
+  try { localStorage.removeItem('questHistory'); } catch(e) {}
+  document.getElementById('historySection').classList.add('hidden');
+}
+
+renderHistory();
+</script>
+</body>
+</html>
